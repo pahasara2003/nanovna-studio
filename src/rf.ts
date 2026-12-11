@@ -136,7 +136,7 @@ export function fmtValue(fmt: Fmt, v: number | null | undefined): string {
     case "logmag": return `${v.toFixed(2)} dB`;
     case "phase": return `${v.toFixed(1)}°`;
     case "gdelay": return `${v.toFixed(3)} ns`;
-    case "swr": return v > 99 ? "> 99" : v.toFixed(3);
+    case "swr": return v >= 25 ? "≥ 25" : v.toFixed(v >= 10 ? 1 : 3);
     case "r": case "x": case "zmag": return eng(v, "Ω");
     case "l": return eng(v * 1e-9, "H");
     case "c": return eng(v * 1e-12, "F");

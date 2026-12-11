@@ -16,6 +16,7 @@ const HELP: &str = r#"{
   "name": "NanoVNA Studio API",
   "endpoints": {
     "GET  /api/status": "connection, device info, sweep config, calibration",
+    "POST /api/connect": "{} or {\"port\": \"/dev/ttyACM0\"} connect and start sweeping; POST /api/disconnect to release",
     "GET  /api/sweep": "latest sweep: freq[] in Hz, s11[] and s21[] as [re, im]",
     "POST /api/sweep": "measure now; optional body {start, stop, points, averaging, port_ext_ps, correction: app|device|raw}",
     "GET  /api/points": "per-point table: s11_db, swr, r_ohm, x_ohm, l_or_c, s21_db, s21_phase_deg",
@@ -44,7 +45,7 @@ pub fn serve(engine: Arc<Engine>) {
     }
 }
 
-fn header<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
+fn header<'a>(req: &'a Request, name: &'static str) -> Option<&'a str> {
     req.headers().iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str())
 }
 
@@ -57,7 +58,10 @@ fn handle(e: &Engine, mut req: Request) {
         err(415, "POST bodies must be application/json")
     } else {
         let mut body = String::new();
-        let _ = req.as_reader().take(1 << 20).read_to_string(&mut body);
+        // GETs carry no body; reading one would block until the client closes the connection
+        if *req.method() == Method::Post {
+            let _ = req.as_reader().take(1 << 20).read_to_string(&mut body);
+        }
         route(e, req.method(), req.url(), &body)
     };
     let _ = req.respond(resp);
@@ -104,6 +108,11 @@ fn route(e: &Engine, m: &Method, url: &str, body: &str) -> Resp {
         (Method::Get, "/api" | "/api/") => reply(200, "application/json", HELP.into()),
         (Method::Get, "/api/status") => ok(e.status()),
         (Method::Get, "/api/device") => res(e.settings()),
+        (Method::Post, "/api/connect") => {
+            let port = serde_json::from_str::<Value>(body).ok().and_then(|v| v["port"].as_str().map(String::from));
+            res(e.connect(port))
+        }
+        (Method::Post, "/api/disconnect") => ok(e.disconnect()),
         (Method::Get, "/api/sweep") => res(e.latest_or_measure()),
         (Method::Post, "/api/sweep") => {
             if !body.trim().is_empty() {

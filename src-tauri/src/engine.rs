@@ -146,6 +146,7 @@ impl Engine {
                 continue;
             }
             if let Err(e) = self.measure() {
+                eprintln!("sweep failed: {e}");
                 self.emit("device-error", e.clone());
                 if e.contains("disconnected") || e.contains("Timed out") {
                     self.drop_device();
@@ -179,6 +180,7 @@ impl Engine {
 
     pub fn connect(&self, port: Option<String>) -> R<Status> {
         self.running.store(false, Ordering::Relaxed);
+        *lock(&self.dev) = None; // release the port first, so reconnecting to the same device works
         let dev = Device::open(port.as_deref())?;
         *lock(&self.dev) = Some(dev);
         self.running.store(true, Ordering::Relaxed);
@@ -193,15 +195,22 @@ impl Engine {
     }
 
     pub fn status(&self) -> Status {
-        let meas = lock(&self.meas);
+        // one lock at a time: guards inside a struct literal live until the end of it
+        let device = lock(&self.dev).as_ref().map(|d| d.info.clone());
+        let config = lock(&self.config).clone();
+        let calibration = lock(&self.cal).as_ref().map(summary);
+        let (cal_measured, cal_measured_points) = {
+            let m = lock(&self.meas);
+            (m.done(), m.freq.len())
+        };
         Status {
-            connected: lock(&self.dev).is_some(),
-            device: lock(&self.dev).as_ref().map(|d| d.info.clone()),
+            connected: device.is_some(),
+            device,
             running: self.running.load(Ordering::Relaxed),
-            config: lock(&self.config).clone(),
-            calibration: lock(&self.cal).as_ref().map(summary),
-            cal_measured: meas.done(),
-            cal_measured_points: meas.freq.len(),
+            config,
+            calibration,
+            cal_measured,
+            cal_measured_points,
             api_url: self.api_url.clone(),
         }
     }

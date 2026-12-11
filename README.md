@@ -62,6 +62,7 @@ While the app is open it owns the serial port and serves a JSON API on **http://
 |---|---|---|
 | GET | `/api` | endpoint list |
 | GET | `/api/status` | connection, device, sweep config, calibration |
+| POST | `/api/connect` | `{}` or `{"port": "/dev/ttyACM0"}`; `/api/disconnect` releases the port |
 | GET | `/api/sweep` | latest sweep: `freq[]`, `s11[]`, `s21[]` |
 | POST | `/api/sweep` | measure now, optionally with new settings `{start, stop, points, averaging, port_ext_ps, correction}` |
 | GET | `/api/points` | per-point table: `s11_db, swr, r_ohm, x_ohm, l_or_c, s21_db, s21_phase_deg` |

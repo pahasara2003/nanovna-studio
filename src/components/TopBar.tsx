@@ -56,10 +56,10 @@ export default function TopBar() {
 
       <div className="transport">
         <Button icon={status?.running ? "pause" : "play"} variant={status?.running ? "default" : "primary"} disabled={!status?.connected}
-          onClick={() => setRunning(!status?.running)} title="Space">
+          onClick={() => setRunning(!status?.running)} title={status?.running ? "Pause (Space)" : "Run (Space)"}>
           {status?.running ? "Pause" : "Run"}
         </Button>
-        <Button icon="single" disabled={!status?.connected || status?.running} onClick={single} title="S">Single</Button>
+        <Button icon="single" disabled={!status?.connected || status?.running} onClick={single} title="Single sweep (S)">Single</Button>
       </div>
 
       <div className="spacer" />
@@ -78,7 +78,7 @@ export default function TopBar() {
           { label: "CSV with derived values…", onClick: () => exportData("csv"), disabled: !frame },
           { label: "JSON…", onClick: () => exportData("json"), disabled: !frame },
         ]} />
-        <Button icon="screen" variant="ghost" disabled={!status?.connected} onClick={() => set({ dialog: "capture" })}>Device screen</Button>
+        <Button icon="screen" variant="ghost" disabled={!status?.connected} title="Device screen" onClick={() => set({ dialog: "capture" })}>Device screen</Button>
       </div>
     </header>
   );

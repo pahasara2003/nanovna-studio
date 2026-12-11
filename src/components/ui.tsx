@@ -126,7 +126,7 @@ export function Menu({ label, icon, items }: {
   }, [open]);
   return (
     <div className="menu" ref={ref}>
-      <Button icon={icon} variant="ghost" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button icon={icon} variant="ghost" aria-haspopup="menu" aria-expanded={open} title={label} aria-label={label} onClick={() => setOpen(!open)}>
         {label}
       </Button>
       {open && (

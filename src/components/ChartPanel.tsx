@@ -107,11 +107,14 @@ function RectBody({ cfg, sweep, memory, markers }: {
     if (memory) for (const ch of cfg.channels) out.push({ label: `${ch.toUpperCase()} mem`, color: TRACE_COLORS[ch], values: resample(memory, sweep.freq, ch, cfg.fmt), dash: true });
     return out;
   }, [cfg.fmt, cfg.channels, sweep, memory]);
-  const swrScale = cfg.fmt === "swr" ? { yMin: 1, yMax: Math.min(10, maxOf(series.flatMap((s) => s.values), 2) * 1.05) } : {};
+  // SWR: scale to the data up to 25:1 and pin anything higher to the top edge, like the device does
+  const swrTop = Math.min(25, maxOf(series.flatMap((s) => s.values), 2) * 1.05);
+  const shown = cfg.fmt === "swr" ? series.map((s) => ({ ...s, values: s.values.map((v) => Math.min(v, swrTop)) })) : series;
+  const swrScale = cfg.fmt === "swr" ? { yMin: 1, yMax: swrTop } : {};
   return (
     <RectChart
       xs={sweep.freq}
-      series={series}
+      series={shown}
       xFormat={freqTick}
       yFormat={(v) => fmtValue(cfg.fmt, v).replace(/ dB$/, "")}
       markers={markers.map((m) => ({ id: m.id, x: m.freq, color: m.color, active: m.active }))}
