@@ -41,6 +41,8 @@ export interface State {
   toasts: Toast[];
   consoleLog: { cmd: string; out: string; error?: boolean }[];
   busy: string | null;
+  /** Firmware scans done / total for the sweep in progress. */
+  progress: { done: number; total: number } | null;
 }
 
 export const MARKER_COLORS = ["#f2f4f7", "#ff8a65", "#7cc4ff", "#c3e88d", "#f78fb3", "#ffd166", "#b39ddb", "#80deea"];
@@ -78,6 +80,7 @@ let state: State = {
   toasts: [],
   consoleLog: [],
   busy: null,
+  progress: null,
   ...saved,
 };
 

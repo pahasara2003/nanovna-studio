@@ -61,6 +61,8 @@ pub struct Status {
     pub connected: bool,
     pub device: Option<DeviceInfo>,
     pub running: bool,
+    /// A sweep is in progress right now (it finishes even after a pause).
+    pub sweeping: bool,
     pub config: SweepConfig,
     pub calibration: Option<CalSummary>,
     pub cal_measured: Vec<Standard>,
@@ -85,8 +87,17 @@ pub struct DeviceSettings {
     pub battery_mv: Option<u32>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct Progress {
+    pub done: usize,
+    pub total: usize,
+}
+
 pub struct Engine {
     dev: Mutex<Option<Device>>,
+    /// Copy of the connected device's info, so status() never waits for a sweep holding `dev`.
+    info: Mutex<Option<DeviceInfo>>,
+    sweeping: AtomicBool,
     config: Mutex<SweepConfig>,
     cal: Mutex<Option<Calibration>>,
     meas: Mutex<CalMeasurements>,
@@ -112,6 +123,8 @@ impl Engine {
         let _ = std::fs::create_dir_all(&cal_dir);
         let e = Arc::new(Engine {
             dev: Mutex::new(None),
+            info: Mutex::new(None),
+            sweeping: AtomicBool::new(false),
             config: Mutex::new(SweepConfig::default()),
             cal: Mutex::new(None),
             meas: Mutex::new(CalMeasurements::default()),
@@ -140,7 +153,7 @@ impl Engine {
 
     fn worker(&self) {
         loop {
-            let ready = self.running.load(Ordering::Relaxed) && lock(&self.dev).is_some();
+            let ready = self.running.load(Ordering::Relaxed) && lock(&self.info).is_some();
             if !ready {
                 std::thread::sleep(Duration::from_millis(40));
                 continue;
@@ -159,6 +172,7 @@ impl Engine {
 
     fn drop_device(&self) {
         *lock(&self.dev) = None;
+        *lock(&self.info) = None;
         self.running.store(false, Ordering::Relaxed);
         self.emit("status", self.status());
     }
@@ -170,6 +184,7 @@ impl Engine {
         if let Err(e) = &r {
             if e.contains("disconnected") {
                 *g = None;
+                *lock(&self.info) = None;
                 self.running.store(false, Ordering::Relaxed);
             }
         }
@@ -181,7 +196,9 @@ impl Engine {
     pub fn connect(&self, port: Option<String>) -> R<Status> {
         self.running.store(false, Ordering::Relaxed);
         *lock(&self.dev) = None; // release the port first, so reconnecting to the same device works
+        *lock(&self.info) = None;
         let dev = Device::open(port.as_deref())?;
+        *lock(&self.info) = Some(dev.info.clone());
         *lock(&self.dev) = Some(dev);
         self.running.store(true, Ordering::Relaxed);
         let s = self.status();
@@ -196,7 +213,7 @@ impl Engine {
 
     pub fn status(&self) -> Status {
         // one lock at a time: guards inside a struct literal live until the end of it
-        let device = lock(&self.dev).as_ref().map(|d| d.info.clone());
+        let device = lock(&self.info).clone();
         let config = lock(&self.config).clone();
         let calibration = lock(&self.cal).as_ref().map(summary);
         let (cal_measured, cal_measured_points) = {
@@ -207,6 +224,7 @@ impl Engine {
             connected: device.is_some(),
             device,
             running: self.running.load(Ordering::Relaxed),
+            sweeping: self.sweeping.load(Ordering::Relaxed),
             config,
             calibration,
             cal_measured,
@@ -242,6 +260,24 @@ impl Engine {
 
     /// Sweep once with the current settings and publish the frame.
     pub fn measure(&self) -> R<Arc<Frame>> {
+        self.sweeping.store(true, Ordering::Relaxed);
+        if !self.running.load(Ordering::Relaxed) {
+            self.emit("status", self.status()); // a single sweep started
+        }
+        let r = self.measure_inner();
+        self.sweeping.store(false, Ordering::Relaxed);
+        if !self.running.load(Ordering::Relaxed) {
+            // paused mid-sweep or a single sweep: tell the UI the analyzer is idle now
+            self.emit("status", self.status());
+        }
+        r
+    }
+
+    fn progress(&self) -> impl FnMut(usize, usize) + '_ {
+        move |done, total| self.emit("progress", Progress { done, total })
+    }
+
+    fn measure_inner(&self) -> R<Arc<Frame>> {
         let cfg = lock(&self.config).clone();
         let t0 = Instant::now();
         let cal = lock(&self.cal).clone();
@@ -252,7 +288,7 @@ impl Engine {
             (c, _) => (c.clone(), None),
         };
         let raw = correction != Correction::Device;
-        let mut s = self.with_dev(|d| d.sweep(cfg.start, cfg.stop, cfg.points, raw))?;
+        let mut s = self.with_dev(|d| d.sweep_with_progress(cfg.start, cfg.stop, cfg.points, raw, &mut self.progress()))?;
         if correction == Correction::App {
             s = cal.unwrap().apply(&s)?;
         }
@@ -341,7 +377,7 @@ impl Engine {
         let mut acc: Option<Sweep> = None;
         const N: usize = 3;
         for _ in 0..N {
-            let s = self.with_dev(|d| d.sweep(cfg.start, cfg.stop, cfg.points, true))?;
+            let s = self.with_dev(|d| d.sweep_with_progress(cfg.start, cfg.stop, cfg.points, true, &mut self.progress()))?;
             match &mut acc {
                 None => acc = Some(s),
                 Some(a) => {

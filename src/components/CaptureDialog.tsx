@@ -3,7 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { run } from "../actions";
 import { set, toast, useStore } from "../store";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, Spinner } from "./ui";
 
 export default function CaptureDialog() {
   const busy = useStore((s) => s.busy);
@@ -31,9 +31,9 @@ export default function CaptureDialog() {
   return (
     <Dialog title="Device screen" onClose={() => set({ dialog: null })}>
       <div className="capture">
-        {url ? <img src={url} alt="NanoVNA LCD screenshot" /> : <div className="capture-ph">{busy ?? "No image"}</div>}
+        {url ? <img src={url} alt="NanoVNA LCD screenshot" /> : <div className="capture-ph">{busy ? <span className="btn-busy"><Spinner />Capturing</span> : "No image"}</div>}
         <div className="cal-apply">
-          <Button icon="screen" disabled={!!busy} onClick={grab}>{busy === "Capturing…" ? "Capturing…" : "Refresh"}</Button>
+          <Button icon="screen" disabled={!!busy} onClick={grab}>{busy === "Capturing…" ? <span className="btn-busy"><Spinner />Capturing</span> : "Refresh"}</Button>
           <Button icon="download" variant="primary" disabled={!png} onClick={store}>Save PNG</Button>
         </div>
       </div>

@@ -3,7 +3,7 @@ import { api, type CalKit, type CalSummary, type Standard } from "../api";
 import { run, setRunning } from "../actions";
 import { fmtFreq } from "../rf";
 import { set, toast, useStore } from "../store";
-import { Button, Dialog, Field, Icon, NumberInput, Segmented } from "./ui";
+import { Button, Dialog, Field, Icon, NumberInput, Segmented, Spinner } from "./ui";
 
 const STEPS: { id: Standard; title: string; how: string; optional?: boolean }[] = [
   { id: "open", title: "Open", how: "Open standard on port 1 (CH0)" },
@@ -72,7 +72,7 @@ function AppCal() {
                 <span>{s.how}</span>
               </div>
               <Button variant={ok ? "ghost" : "default"} disabled={!status.connected || !!busy} onClick={() => measure(s.id)}>
-                {busy === `Measuring ${s.id}…` ? "Measuring…" : ok ? "Redo" : "Measure"}
+                {busy === `Measuring ${s.id}…` ? <span className="btn-busy"><Spinner />Measuring</span> : ok ? "Redo" : "Measure"}
               </Button>
             </div>
           );
@@ -164,7 +164,7 @@ function DeviceCal() {
             <div className="cal-step-num">{done.includes(s.id) ? <Icon name="check" size={14} /> : i + 1}</div>
             <div className="cal-step-text"><b>{s.label}</b><span>{s.how}</span></div>
             <Button disabled={off || !!busy || (s.id !== "reset" && !done.includes("reset"))} onClick={() => step(s.id)}>
-              {busy === `Device ${s.id}…` ? "Working…" : s.id === "reset" ? "Start" : "Measure"}
+              {busy === `Device ${s.id}…` ? <span className="btn-busy"><Spinner />Working</span> : s.id === "reset" ? "Start" : "Measure"}
             </Button>
           </div>
         ))}

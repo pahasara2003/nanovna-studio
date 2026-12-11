@@ -243,6 +243,17 @@ kbd:first-child { margin-left: 0; }
 .api-link { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0; transition: color 150ms var(--ease); }
 .api-link:hover { color: var(--text); }
 
+/* ---- loaders ----------------------------------------------------------- */
+.spinner { display: inline-block; flex: none; border-radius: 50%; border: 1.5px solid rgb(237 237 237 / 0.2); border-top-color: currentColor; animation: spin 700ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.work { position: relative; }
+.sweepbar { position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 3; pointer-events: none; overflow: hidden; transition: opacity 300ms var(--ease); }
+.sweepbar i { position: absolute; inset: 0; background: rgb(237 237 237 / 0.5); transform-origin: left; transform: scaleX(var(--to));
+  animation: sweepfill var(--t) linear; }
+.sweepbar-idle { opacity: 0; }
+.btn-busy { display: inline-flex; align-items: center; gap: 8px; }
+@keyframes sweepfill { from { transform: scaleX(var(--from)); } }
+
 /* ---- menus, dialogs, toasts ------------------------------------------- */
 .menu { position: relative; }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 224px; padding: 4px; border-radius: 12px; border: 1px solid var(--line-2);

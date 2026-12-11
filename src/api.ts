@@ -36,6 +36,8 @@ export interface Status {
   connected: boolean;
   device: DeviceInfo | null;
   running: boolean;
+  /** A sweep is in progress (it finishes even after a pause). */
+  sweeping: boolean;
   config: SweepConfig;
   calibration: CalSummary | null;
   cal_measured: Standard[];
@@ -133,6 +135,7 @@ export const api = {
 
 export const onFrame = (cb: (f: Frame) => void) => listen<Frame>("frame", (e) => cb(e.payload));
 export const onStatus = (cb: (s: Status) => void) => listen<Status>("status", (e) => cb(e.payload));
+export const onProgress = (cb: (p: { done: number; total: number }) => void) => listen<{ done: number; total: number }>("progress", (e) => cb(e.payload));
 export const onDeviceError = (cb: (m: string) => void) => listen<string>("device-error", (e) => cb(e.payload));
 
 export const errText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));

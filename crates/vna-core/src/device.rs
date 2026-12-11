@@ -191,6 +191,11 @@ impl Device {
 
     /// Sweep any number of points by stitching firmware scans of at most `max_points`.
     pub fn sweep(&mut self, start: u64, stop: u64, points: usize, raw: bool) -> Result<Sweep> {
+        self.sweep_with_progress(start, stop, points, raw, &mut |_, _| {})
+    }
+
+    /// Like `sweep`, calling `progress(done, total)` before each firmware scan and once at the end.
+    pub fn sweep_with_progress(&mut self, start: u64, stop: u64, points: usize, raw: bool, progress: &mut dyn FnMut(usize, usize)) -> Result<Sweep> {
         let points = points.max(2);
         let freqs = linear_freqs(start as f64, stop as f64, points);
         let max = self.info.max_points.max(2);
@@ -200,12 +205,14 @@ impl Device {
         for s in 0..segments {
             // spread points evenly so no segment is left with a single point
             let k = (points - i) / (segments - s);
+            progress(s, segments);
             let seg = self.scan(freqs[i] as u64, freqs[i + k - 1] as u64, k, raw)?;
             out.freq.extend(seg.freq);
             out.s11.extend(seg.s11);
             out.s21.extend(seg.s21);
             i += k;
         }
+        progress(segments, segments);
         Ok(out)
     }
 

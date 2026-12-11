@@ -13,7 +13,7 @@ use vna_core::{analysis, tdr, touchstone, Sweep};
 type E<'a> = State<'a, Arc<Engine>>;
 type R<T> = Result<T, String>;
 
-// Commands that talk to the device block, so they run on Tauri's async pool, not the UI thread.
+// Commands that wait for the device lock (held for a whole sweep) must be async so the UI thread never blocks.
 
 #[tauri::command]
 fn list_ports() -> Vec<PortInfo> {
@@ -23,7 +23,7 @@ fn list_ports() -> Vec<PortInfo> {
 fn connect(e: E, port: Option<String>) -> R<Status> {
     e.connect(port)
 }
-#[tauri::command]
+#[tauri::command(async)]
 fn disconnect(e: E) -> Status {
     e.disconnect()
 }

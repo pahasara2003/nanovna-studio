@@ -17,6 +17,11 @@ export function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: num
   return <C size={size} strokeWidth={1.5} aria-hidden="true" />;
 }
 
+/** Small ring spinner for work in progress. */
+export const Spinner = ({ size = 14 }: { size?: number }) => (
+  <i className="spinner" style={{ width: size, height: size }} role="progressbar" aria-label="Working" />
+);
+
 export function Button({ icon, children, variant = "default", ...rest }: {
   icon?: keyof typeof ICONS; variant?: "default" | "primary" | "ghost" | "danger"; children?: ReactNode;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {

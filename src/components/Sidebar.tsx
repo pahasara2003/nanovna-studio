@@ -93,13 +93,13 @@ export default function Sidebar() {
         <div className="row2">
           <Field label="IF bandwidth">
             <select className="select" disabled={off} value={nearest(BANDWIDTHS, settings?.bandwidth_hz ?? 1000)}
-              onChange={(e) => run(null, () => api.setBandwidth(+e.target.value)).then((s) => s && set({ settings: s }))}>
+              onChange={(e) => run("Setting IF bandwidth", () => api.setBandwidth(+e.target.value)).then((s) => s && set({ settings: s }))}>
               {BANDWIDTHS.map((b) => <option key={b} value={b}>{b >= 1000 ? `${b / 1000} kHz` : `${b} Hz`}</option>)}
             </select>
           </Field>
           <Field label="Output power">
             <select className="select" disabled={off} value={settings?.power ?? 255}
-              onChange={(e) => run(null, () => api.setPower(+e.target.value)).then((s) => s && set({ settings: s }))}>
+              onChange={(e) => run("Setting output power", () => api.setPower(+e.target.value)).then((s) => s && set({ settings: s }))}>
               {POWERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>

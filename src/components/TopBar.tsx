@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { connect, exportData, importMemory, refreshPorts, run, setRunning, single, storeMemory } from "../actions";
 import { set, useStore } from "../store";
-import { Button, Icon, Menu } from "./ui";
+import { Button, Icon, Menu, Spinner } from "./ui";
 
 export default function TopBar() {
   const status = useStore((s) => s.status);
@@ -19,6 +19,8 @@ export default function TopBar() {
 
   const dev = status?.device;
   const running = !!status?.running;
+  // after Pause, or during a single sweep, the current sweep still has to finish
+  const finishing = !running && !!status?.sweeping;
   return (
     <header className="topbar">
       <div className="brand">
@@ -46,22 +48,23 @@ export default function TopBar() {
               {ports.length === 0 && <option value="">No NanoVNA found</option>}
               {ports.map((p) => <option key={p.path} value={p.path}>{p.label} · {p.path.replace("/dev/", "")}</option>)}
             </select>
-            <Button icon="plug" variant="primary" disabled={!!busy} onClick={() => connect(port || undefined)}>
-              {busy === "Connecting…" ? "Connecting" : "Connect"}
+            <Button icon={busy === "Connecting" ? undefined : "plug"} variant="primary" disabled={!!busy} onClick={() => connect(port || undefined)}>
+              {busy === "Connecting" && <Spinner />}
+              {busy === "Connecting" ? "Connecting" : "Connect"}
             </Button>
           </>
         )}
       </div>
 
       <div className="transport" role="group" aria-label="Sweep">
-        <button type="button" className={`seg-btn${running ? " on" : ""}`} disabled={!status?.connected}
+        <button type="button" className={`seg-btn${running ? " on" : ""}`} disabled={!status?.connected || finishing}
           onClick={() => setRunning(!running)} title={running ? "Pause (Space)" : "Run (Space)"}>
-          <Icon name={running ? "pause" : "play"} size={14} />
-          <span>{running ? "Pause" : "Run"}</span>
+          {finishing ? <Spinner /> : <Icon name={running ? "pause" : "play"} size={14} />}
+          <span>{running ? "Pause" : finishing ? "Stopping" : "Run"}</span>
         </button>
-        <button type="button" className="seg-btn" disabled={!status?.connected || running} onClick={single} title="Single sweep (S)">
-          <Icon name="single" size={14} />
-          <span>Single</span>
+        <button type="button" className="seg-btn" disabled={!status?.connected || running || finishing} onClick={single} title="Single sweep (S)">
+          {finishing ? <Spinner /> : <Icon name="single" size={14} />}
+          <span>{finishing ? "Measuring" : "Single"}</span>
         </button>
       </div>
 

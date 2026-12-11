@@ -22,7 +22,7 @@ export async function refreshPorts() {
 }
 
 export async function connect(port?: string) {
-  const status = await run("Connecting…", () => api.connect(port));
+  const status = await run("Connecting", () => api.connect(port));
   if (!status) return;
   set({ status });
   refreshSettings();
