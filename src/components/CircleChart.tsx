@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Cx } from "../api";
-import { fmtFreq, fmtZ, impedance, swr } from "../rf";
+import { fmtPanel, fmtZ, impedance, swr } from "../rf";
 
 export interface CircleTrace {
   label: string;
@@ -35,7 +35,7 @@ export default function CircleChart({ mode, traces, markers, onPlace, onDrag }: 
 
   const live = traces.filter((t) => !t.dash);
   const scale = mode === "polar" ? Math.max(1, ...traces.flatMap((t) => t.points.map(([a, b]) => Math.hypot(a, b)))) : 1;
-  const r = Math.max(10, Math.min(size.w, size.h) / 2 - 18);
+  const r = Math.max(10, Math.min(size.w, size.h) / 2 - 32);
   const cx = size.w / 2, cy = size.h / 2;
   const toPx = ([a, b]: Cx): [number, number] => [cx + (a / scale) * r, cy - (b / scale) * r];
 
@@ -62,15 +62,15 @@ export default function CircleChart({ mode, traces, markers, onPlace, onDrag }: 
       ctx.globalAlpha = 1;
       ctx.setLineDash([]);
     }
-    ctx.font = "600 11px Inter, system-ui, sans-serif";
+    ctx.font = "500 11px 'Geist Mono Variable', ui-monospace, monospace";
     for (const m of markers) {
       for (const t of live) {
         const i = nearestFreq(t.freq, m.freq);
         if (i < 0) continue;
         const [x, y] = toPx(t.points[i]);
-        ctx.fillStyle = "#0e1116";
+        ctx.fillStyle = "#141415";
         ctx.strokeStyle = m.color;
-        ctx.lineWidth = m.active ? 2 : 1.5;
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(x, y, m.active ? 5 : 4, 0, Math.PI * 2);
         ctx.fill();
@@ -81,7 +81,7 @@ export default function CircleChart({ mode, traces, markers, onPlace, onDrag }: 
     }
     if (hover && traces[hover.t]) {
       const [x, y] = toPx(traces[hover.t].points[hover.i]);
-      ctx.strokeStyle = "#e8ecf1";
+      ctx.strokeStyle = "rgba(237,237,237,0.7)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(x, y, 6, 0, Math.PI * 2);
@@ -132,16 +132,15 @@ export default function CircleChart({ mode, traces, markers, onPlace, onDrag }: 
       onMouseUp={() => { drag.current = null; }}>
       <canvas ref={canvas} style={{ width: size.w, height: size.h }} />
       {h && g && (
-        <div className="circle-readout">
-          <div className="ro-freq">{fmtFreq(h.freq[hover!.i])}</div>
-          <div><span>{h.label}</span></div>
+        <div className="readout readout-fixed">
+          <div className="readout-x">{fmtPanel(h.freq[hover!.i])}</div>
           {mode === "smith" ? (
             <>
-              <div>{fmtZ(impedance(g))}</div>
-              <div>SWR {swr(g).toFixed(3)}</div>
+              <div className="readout-row"><i style={{ background: h.color }} /><span>Z</span><b>{fmtZ(impedance(g))}</b></div>
+              <div className="readout-row"><i style={{ opacity: 0 }} /><span>SWR</span><b>{swr(g) >= 25 ? "≥ 25" : swr(g).toFixed(3)}</b></div>
             </>
           ) : (
-            <div>{Math.hypot(g[0], g[1]).toFixed(4)} ∠ {((Math.atan2(g[1], g[0]) * 180) / Math.PI).toFixed(1)}°</div>
+            <div className="readout-row"><i style={{ background: h.color }} /><span>{h.label}</span><b>{Math.hypot(g[0], g[1]).toFixed(4)} ∠ {((Math.atan2(g[1], g[0]) * 180) / Math.PI).toFixed(1)}°</b></div>
           )}
         </div>
       )}
@@ -164,9 +163,10 @@ function nearestFreq(freq: number[], f: number) {
 function drawGrid(ctx: CanvasRenderingContext2D, mode: "smith" | "polar", cx: number, cy: number, r: number, scale: number) {
   ctx.save();
   ctx.lineWidth = 1;
-  ctx.strokeStyle = "#252c36";
-  ctx.fillStyle = "#6f7988";
-  ctx.font = "10px Inter, system-ui, sans-serif";
+  const line = "rgba(237,237,237,0.06)", unit = "rgba(237,237,237,0.12)";
+  ctx.strokeStyle = line;
+  ctx.fillStyle = "#85858b";
+  ctx.font = "10px 'Geist Mono Variable', ui-monospace, monospace";
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.save();
@@ -176,7 +176,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, mode: "smith" | "polar", cx: nu
       const rr = r / (1 + k);
       ctx.beginPath();
       ctx.arc(cx + r - rr, cy, rr, 0, Math.PI * 2);
-      ctx.strokeStyle = k === 1 ? "#323b47" : "#252c36";
+      ctx.strokeStyle = k === 1 ? unit : line;
       ctx.stroke();
     }
     for (const k of X_ARCS) {
@@ -184,7 +184,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, mode: "smith" | "polar", cx: nu
       for (const s of [1, -1]) {
         ctx.beginPath();
         ctx.arc(cx + r, cy - s * rr, rr, 0, Math.PI * 2);
-        ctx.strokeStyle = k === 1 ? "#323b47" : "#252c36";
+        ctx.strokeStyle = k === 1 ? unit : line;
         ctx.stroke();
       }
     }
@@ -203,18 +203,18 @@ function drawGrid(ctx: CanvasRenderingContext2D, mode: "smith" | "polar", cx: nu
     }
   }
   ctx.restore();
-  ctx.strokeStyle = "#3a4350";
+  ctx.strokeStyle = "rgba(237,237,237,0.18)";
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(cx - r, cy);
   ctx.lineTo(cx + r, cy);
-  ctx.strokeStyle = "#2b333e";
+  ctx.strokeStyle = unit;
   ctx.stroke();
   ctx.textAlign = "center";
   if (mode === "smith") {
-    for (const k of R_CIRCLES) ctx.fillText(String(k), cx + r - (2 * r) / (1 + k) + 9, cy - 4);
+    for (const k of R_CIRCLES) ctx.fillText(String(k), cx + r - (2 * r) / (1 + k) + 10, cy - 6);
     for (const k of [0.5, 1, 2]) {
       // label where the reactance arc meets the outer circle
       const t = 2 * Math.atan(1 / k);

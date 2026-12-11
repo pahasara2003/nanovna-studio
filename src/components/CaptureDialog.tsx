@@ -34,7 +34,7 @@ export default function CaptureDialog() {
         {url ? <img src={url} alt="NanoVNA LCD screenshot" /> : <div className="capture-ph">{busy ?? "No image"}</div>}
         <div className="cal-apply">
           <Button icon="screen" disabled={!!busy} onClick={grab}>{busy === "Capturing…" ? "Capturing…" : "Refresh"}</Button>
-          <Button icon="download" variant="primary" disabled={!png} onClick={store}>Save PNG…</Button>
+          <Button icon="download" variant="primary" disabled={!png} onClick={store}>Save PNG</Button>
         </div>
       </div>
     </Dialog>

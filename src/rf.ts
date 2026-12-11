@@ -130,13 +130,15 @@ export function parseFreq(text: string): number {
   return Math.round(parseFloat(m[1]) * mul);
 }
 
-export function fmtValue(fmt: Fmt, v: number | null | undefined): string {
+export const fmtValue = (fmt: Fmt, v: number | null | undefined) => valueText(fmt, v).replace(/^-/, "−");
+
+function valueText(fmt: Fmt, v: number | null | undefined): string {
   if (v == null || !isFinite(v)) return "—";
   switch (fmt) {
     case "logmag": return `${v.toFixed(2)} dB`;
     case "phase": return `${v.toFixed(1)}°`;
     case "gdelay": return `${v.toFixed(3)} ns`;
-    case "swr": return v >= 25 ? "≥ 25" : v.toFixed(v >= 10 ? 1 : 3);
+    case "swr": return v >= 25 ? "≥ 25" : `${v.toFixed(v >= 10 ? 1 : 3)}:1`;
     case "r": case "x": case "zmag": return eng(v, "Ω");
     case "l": return eng(v * 1e-9, "H");
     case "c": return eng(v * 1e-12, "F");
@@ -166,3 +168,18 @@ export function readout(s: Sweep, i: number) {
 
 const num = (v: number) => eng(v, "", 4).replace(" ", "");
 export const fmtZ = ([r, x]: Cx) => `${num(r)} ${x < 0 ? "−" : "+"} j${num(Math.abs(x))} Ω`;
+
+/** Front-panel readout: fixed decimals in groups of three, like a bench analyzer display. */
+export function fmtPanel(hz: number): string {
+  if (!isFinite(hz) || hz <= 0) return "—";
+  const [m, unit, dec] = hz >= 1e9 ? [1e9, "GHz", 6] : hz >= 1e6 ? [1e6, "MHz", 6] : hz >= 1e3 ? [1e3, "kHz", 3] : [1, "Hz", 0];
+  const [i, f = ""] = (hz / m).toFixed(dec).split(".");
+  return `${i}${f ? "." + f.replace(/(\d{3})(?=\d)/g, "$1 ") : ""} ${unit}`;
+}
+
+/** Compact axis tick: 70k, 2.5, −20. The unit is shown once in the panel header. */
+export function fmtTick(v: number): string {
+  const a = Math.abs(v);
+  const s = a >= 1e9 ? `${+(v / 1e9).toPrecision(3)}G` : a >= 1e6 ? `${+(v / 1e6).toPrecision(3)}M` : a >= 1e3 ? `${+(v / 1e3).toPrecision(3)}k` : `${+v.toPrecision(3)}`;
+  return s.replace("-", "−");
+}

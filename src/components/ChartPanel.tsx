@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Sweep, type Tdr } from "../api";
-import { FORMAT_GROUPS, FORMATS, fmtFreq, fmtValue, nearestIndex, values, type Channel, type Fmt } from "../rf";
+import { FORMAT_GROUPS, FORMATS, fmtFreq, fmtPanel, fmtTick, fmtValue, nearestIndex, values, type Channel, type Fmt } from "../rf";
 import { get, MARKER_COLORS, set, TRACE_COLORS, useStore, type PanelCfg } from "../store";
 import { applyRange, moveMarker, placeMarker } from "../actions";
 import CircleChart, { type CircleTrace } from "./CircleChart";
@@ -8,7 +8,7 @@ import RectChart, { type Series } from "./RectChart";
 
 const freqTick = (hz: number) => {
   const a = Math.abs(hz);
-  return a >= 1e9 ? `${+(hz / 1e9).toFixed(3)}G` : a >= 1e6 ? `${+(hz / 1e6).toFixed(3)}M` : a >= 1e3 ? `${+(hz / 1e3).toFixed(1)}k` : `${hz.toFixed(0)}`;
+  return a >= 1e9 ? `${+(hz / 1e9).toFixed(3)} G` : a >= 1e6 ? `${+(hz / 1e6).toFixed(3)} M` : a >= 1e3 ? `${+(hz / 1e3).toFixed(1)} k` : `${hz.toFixed(0)}`;
 };
 
 /** Memory resampled onto the live grid so both share one x axis. */
@@ -51,13 +51,16 @@ export default function ChartPanel({ index }: { index: number }) {
   return (
     <section className="panel" aria-label={info.label}>
       <header className="panel-head">
-        <select className="select select-quiet" value={cfg.fmt} aria-label="Chart format" onChange={(e) => setFmt(e.target.value as Fmt)}>
-          {FORMAT_GROUPS.map((g) => (
-            <optgroup key={g.label} label={g.label}>
-              {g.items.map((f) => <option key={f} value={f}>{FORMATS[f].label}</option>)}
-            </optgroup>
-          ))}
-        </select>
+        <div className="panel-title">
+          <select className="select select-quiet" value={cfg.fmt} aria-label="Chart format" onChange={(e) => setFmt(e.target.value as Fmt)}>
+            {FORMAT_GROUPS.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.items.map((f) => <option key={f} value={f}>{FORMATS[f].label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+          {info.unit && info.kind === "rect" && <span className="panel-unit">{info.unit}</span>}
+        </div>
         <div className="chips">
           {(["s11", "s21"] as Channel[]).map((ch) => (
             <button key={ch} type="button" className={`chip${cfg.channels.includes(ch) ? " on" : ""}`}
@@ -115,12 +118,15 @@ function RectBody({ cfg, sweep, memory, markers }: {
     <RectChart
       xs={sweep.freq}
       series={shown}
-      xFormat={freqTick}
-      yFormat={(v) => fmtValue(cfg.fmt, v).replace(/ dB$/, "")}
+      xTick={freqTick}
+      yTick={fmtTick}
+      xFormat={fmtPanel}
+      yFormat={(v) => fmtValue(cfg.fmt, v)}
       markers={markers.map((m) => ({ id: m.id, x: m.freq, color: m.color, active: m.active }))}
       onPlace={placeMarker}
       onDrag={moveMarker}
       onRange={applyRange}
+      fill={cfg.fmt === "logmag"}
       {...swrScale}
     />
   );
@@ -138,7 +144,7 @@ function TdrBody({ sweep, view }: { sweep: Sweep; view: "impedance" | "impulse" 
   return (
     <div className="tdr">
       <div className="tdr-bar">
-        <label title="Velocity factor of the cable">VF
+        <label title="Velocity factor of the cable">Velocity
           <select className="select select-quiet" value={tdrCfg.vf} onChange={(e) => set({ tdr: { ...get().tdr, vf: +e.target.value } })}>
             {([[1, "Air 1.00"], [0.66, "Solid PE 0.66 (RG-58)"], [0.695, "PTFE 0.695"], [0.82, "Foam PE 0.82"], [0.85, "LMR-400 0.85"]] as const).map(([v, l]) => (
               <option key={l} value={v}>{l}</option>
@@ -152,19 +158,20 @@ function TdrBody({ sweep, view }: { sweep: Sweep; view: "impedance" | "impulse" 
             <option value={13}>Maximum (smooth)</option>
           </select>
         </label>
-        <span className="tdr-peak" title="Largest reflection">Peak <b>{t.peak_m.toFixed(3)} m</b></span>
+        <span className="tdr-peak">Largest reflection <b>{t.peak_m.toFixed(3)} m</b></span>
       </div>
       <RectChart
         xs={t.distance_m}
         series={[view === "impedance"
           ? { label: "Impedance", color: TRACE_COLORS.s11, values: t.impedance }
           : { label: "Reflection", color: TRACE_COLORS.s11, values: t.impulse }]}
-        xLabel="Distance"
-        xFormat={(m) => `${+m.toFixed(2)} m`}
-        yFormat={(v) => (view === "impedance" ? `${v.toFixed(0)} Ω` : v.toFixed(3))}
+        xTick={(m) => `${+m.toFixed(2)} m`}
+        yTick={fmtTick}
+        xFormat={(m) => `${m.toFixed(3)} m`}
+        yFormat={(v) => (view === "impedance" ? `${v.toFixed(1)} Ω` : v.toFixed(4))}
         {...(view === "impedance" ? { yMin: 0, yMax: Math.min(300, maxOf(t.impedance, 100) * 1.05) } : {})}
       />
-      <p className="tdr-note">Drag to zoom, double-click to reset. Best with start = step frequency (e.g. 1.5 MHz to 1.5 GHz, 1000 points).</p>
+      <p className="tdr-note">Drag to zoom, double-click to reset. Most accurate when start equals the step, like 1.5 MHz to 1.5 GHz at 1000 points</p>
     </div>
   );
 }
@@ -175,8 +182,10 @@ function Empty() {
   const connected = useStore((s) => s.status?.connected);
   return (
     <div className="empty">
-      {connected ? "Waiting for the first sweep…" : "Connect a NanoVNA or import a Touchstone file to see data."}
-      <span className="empty-sub">{fmtFreq(get().status?.config.start ?? 50e3)} to {fmtFreq(get().status?.config.stop ?? 900e6)}</span>
+      <span>{connected ? "Waiting for the first sweep" : "No data"}</span>
+      <span className="empty-sub">
+        {connected ? `${fmtFreq(get().status?.config.start ?? 50e3)} to ${fmtFreq(get().status?.config.stop ?? 900e6)}` : "Connect the NanoVNA or import a Touchstone file from Memory"}
+      </span>
     </div>
   );
 }

@@ -18,29 +18,28 @@ export default function TopBar() {
   }, [ports, port]);
 
   const dev = status?.device;
+  const running = !!status?.running;
   return (
     <header className="topbar">
       <div className="brand">
-        <img src="/icon.png" alt="" width={22} height={22} />
+        <img src="/icon.png" alt="" width={20} height={20} />
         <span>NanoVNA Studio</span>
       </div>
 
       <div className="conn">
         {status?.connected && dev ? (
-          <>
-            <span className="device-pill" title={dev.info}>
-              <i className="dot dot-on" />
-              <b>{dev.board}</b>
-              <span className="muted">fw {dev.version}</span>
-              <span className="muted">{dev.port.replace("/dev/", "")}</span>
-              {settings?.battery_mv != null && (
-                <span className="muted batt"><Icon name="battery" size={14} />{(settings.battery_mv / 1000).toFixed(2)} V</span>
-              )}
-            </span>
-            <Button icon="unplug" variant="ghost" onClick={() => run(null, api.disconnect).then((s) => s && set({ status: s, settings: null }))}>
-              Disconnect
-            </Button>
-          </>
+          <div className="device" title={dev.info}>
+            <i className={`dot ${running ? "dot-run" : "dot-on"}`} />
+            <span className="device-name">{dev.board}</span>
+            <span className="device-meta">fw {dev.version} · {dev.port.replace("/dev/", "")}</span>
+            {settings?.battery_mv != null && (
+              <span className="device-meta batt"><Icon name="battery" size={14} />{(settings.battery_mv / 1000).toFixed(2)} V</span>
+            )}
+            <button type="button" className="device-off" title="Disconnect" aria-label="Disconnect"
+              onClick={() => run(null, api.disconnect).then((s) => s && set({ status: s, settings: null }))}>
+              <Icon name="unplug" size={14} />
+            </button>
+          </div>
         ) : (
           <>
             <select className="select" value={port} onFocus={refreshPorts} onChange={(e) => setPort(e.target.value)} aria-label="Serial port">
@@ -48,37 +47,43 @@ export default function TopBar() {
               {ports.map((p) => <option key={p.path} value={p.path}>{p.label} · {p.path.replace("/dev/", "")}</option>)}
             </select>
             <Button icon="plug" variant="primary" disabled={!!busy} onClick={() => connect(port || undefined)}>
-              {busy === "Connecting…" ? "Connecting…" : "Connect"}
+              {busy === "Connecting…" ? "Connecting" : "Connect"}
             </Button>
           </>
         )}
       </div>
 
-      <div className="transport">
-        <Button icon={status?.running ? "pause" : "play"} variant={status?.running ? "default" : "primary"} disabled={!status?.connected}
-          onClick={() => setRunning(!status?.running)} title={status?.running ? "Pause (Space)" : "Run (Space)"}>
-          {status?.running ? "Pause" : "Run"}
-        </Button>
-        <Button icon="single" disabled={!status?.connected || status?.running} onClick={single} title="Single sweep (S)">Single</Button>
+      <div className="transport" role="group" aria-label="Sweep">
+        <button type="button" className={`seg-btn${running ? " on" : ""}`} disabled={!status?.connected}
+          onClick={() => setRunning(!running)} title={running ? "Pause (Space)" : "Run (Space)"}>
+          <Icon name={running ? "pause" : "play"} size={14} />
+          <span>{running ? "Pause" : "Run"}</span>
+        </button>
+        <button type="button" className="seg-btn" disabled={!status?.connected || running} onClick={single} title="Single sweep (S)">
+          <Icon name="single" size={14} />
+          <span>Single</span>
+        </button>
       </div>
 
       <div className="spacer" />
 
       <div className="tools">
-        <Menu label={memory ? `Memory: ${memory.name}` : "Memory"} icon="layers" items={[
+        <Menu label={memory ? memory.name : "Memory"} icon="layers" items={[
           { label: "Store current sweep", onClick: storeMemory, disabled: !frame },
-          { label: "Import Touchstone…", onClick: importMemory },
+          { label: "Import Touchstone", onClick: importMemory },
           "sep",
-          { label: "Export memory as .s2p…", onClick: () => exportData("s2p", "memory"), disabled: !memory },
+          { label: "Export memory as S2P", onClick: () => exportData("s2p", "memory"), disabled: !memory },
           { label: "Clear memory", onClick: () => set({ memory: null }), disabled: !memory },
         ]} />
         <Menu label="Export" icon="download" items={[
-          { label: "Touchstone S1P (S11)…", onClick: () => exportData("s1p"), disabled: !frame },
-          { label: "Touchstone S2P (S11, S21)…", onClick: () => exportData("s2p"), disabled: !frame },
-          { label: "CSV with derived values…", onClick: () => exportData("csv"), disabled: !frame },
-          { label: "JSON…", onClick: () => exportData("json"), disabled: !frame },
+          { label: "Touchstone S1P", onClick: () => exportData("s1p"), disabled: !frame },
+          { label: "Touchstone S2P", onClick: () => exportData("s2p"), disabled: !frame },
+          { label: "CSV with derived values", onClick: () => exportData("csv"), disabled: !frame },
+          { label: "JSON", onClick: () => exportData("json"), disabled: !frame },
         ]} />
-        <Button icon="screen" variant="ghost" disabled={!status?.connected} title="Device screen" onClick={() => set({ dialog: "capture" })}>Device screen</Button>
+        <Button icon="screen" variant="ghost" disabled={!status?.connected} title="Device screen" onClick={() => set({ dialog: "capture" })}>
+          Screen
+        </Button>
       </div>
     </header>
   );

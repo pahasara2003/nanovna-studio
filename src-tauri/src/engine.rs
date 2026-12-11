@@ -247,8 +247,8 @@ impl Engine {
         let cal = lock(&self.cal).clone();
         let (correction, warning) = match (&cfg.correction, &cal) {
             (Correction::App, Some(c)) if c.covers(cfg.start as f64, cfg.stop as f64) => (Correction::App, None),
-            (Correction::App, Some(_)) => (Correction::Device, Some("Sweep is outside the app calibration range: showing device-corrected data".to_string())),
-            (Correction::App, None) => (Correction::Device, Some("No app calibration loaded: showing device-corrected data".to_string())),
+            (Correction::App, Some(_)) => (Correction::Device, Some("Outside the app calibration range, using device cal".to_string())),
+            (Correction::App, None) => (Correction::Device, Some("No app calibration loaded, using device cal".to_string())),
             (c, _) => (c.clone(), None),
         };
         let raw = correction != Correction::Device;

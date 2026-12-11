@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 
@@ -18,8 +18,11 @@ export interface ChartMarker {
 interface Props {
   xs: number[];
   series: Series[];
+  /** Axis ticks (compact). */
+  xTick: (x: number) => string;
+  yTick: (y: number) => string;
+  /** Hover readout (full precision). */
   xFormat: (x: number) => string;
-  xLabel?: string;
   yFormat: (y: number) => string;
   markers?: ChartMarker[];
   onPlace?: (x: number) => void;
@@ -28,32 +31,43 @@ interface Props {
   onRange?: (x0: number, x1: number) => void;
   yMin?: number;
   yMax?: number;
+  /** Faint fill under the main trace. */
+  fill?: boolean;
 }
 
-const AXIS = { stroke: "#8b95a5", grid: { stroke: "#20262f", width: 1 }, ticks: { stroke: "#2a313b", width: 1, size: 4 }, font: "11px Inter, system-ui, sans-serif" };
+const MONO = "11px 'Geist Mono Variable', ui-monospace, monospace";
+const AXIS = {
+  stroke: "#85858b",
+  grid: { stroke: "rgba(237,237,237,0.06)", width: 1 },
+  ticks: { stroke: "rgba(237,237,237,0.10)", width: 1, size: 4 },
+  font: MONO,
+};
 
 export default function RectChart(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const live = useRef(props);
   live.current = props;
-  const shape = props.series.map((s) => `${s.label}|${s.color}|${s.dash}`).join(",") + `|${!!props.onRange}|${props.yMin}|${props.yMax}|${props.xLabel}`;
+  const [hover, setHover] = useState<{ i: number; left: number; top: number } | null>(null);
+  const shape = props.series.map((s) => `${s.label}|${s.color}|${s.dash}`).join(",") + `|${!!props.onRange}|${props.yMin}|${props.yMax}|${props.fill}`;
 
   // (re)build when the set of series changes; data updates go through setData below
   useEffect(() => {
     const el = host.current!;
     const p = live.current;
+    const main = p.fill === false ? -1 : p.series.findIndex((s) => !s.dash);
     const opts: uPlot.Options = {
       width: el.clientWidth || 300,
       height: el.clientHeight || 200,
       pxAlign: 0,
-      legend: { live: true },
+      padding: [12, 16, 0, 0],
+      legend: { show: false },
       cursor: {
         drag: { x: true, y: false, setScale: !p.onRange },
-        points: { size: 6 },
-        focus: { prox: 30 },
+        points: { size: 7, width: 2, fill: "#141415" },
+        x: true,
+        y: false,
       },
-      focus: { alpha: 0.35 },
       scales: {
         x: { time: false },
         y: p.yMin != null || p.yMax != null
@@ -61,22 +75,35 @@ export default function RectChart(props: Props) {
           : { range: (_u, lo, hi) => pad(lo, hi) },
       },
       axes: [
-        { ...AXIS, values: (_u, ticks) => ticks.map((t) => live.current.xFormat(t)), space: 70 },
-        { ...AXIS, values: (_u, ticks) => ticks.map((t) => live.current.yFormat(t)), size: 62, space: 32 },
+        { ...AXIS, values: (_u, ticks) => ticks.map((t) => live.current.xTick(t)), space: 72, size: 32 },
+        { ...AXIS, values: (_u, ticks) => ticks.map((t) => live.current.yTick(t)), size: 52, space: 36, gap: 8 },
       ],
       series: [
-        { label: p.xLabel ?? "Freq", value: (_u, v) => (v == null ? "—" : live.current.xFormat(v)) },
-        ...p.series.map((s) => ({
-          label: s.label,
+        {},
+        ...p.series.map((s, i) => ({
           stroke: s.color,
-          width: s.dash ? 1.25 : 1.75,
+          width: s.dash ? 1.25 : 1.5,
           dash: s.dash ? [4, 4] : undefined,
+          alpha: s.dash ? 0.6 : 1,
           points: { show: false },
-          value: (_u: uPlot, v: number | null) => (v == null ? "—" : live.current.yFormat(v)),
+          // one quiet same-hue fill under the main trace
+          fill: i === main ? (u: uPlot) => {
+            const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
+            g.addColorStop(0, s.color + "1f");
+            g.addColorStop(1, s.color + "00");
+            return g;
+          } : undefined,
+          fillTo: (u: uPlot) => u.scales.y.min ?? 0,
         })),
       ],
       hooks: {
         draw: [(u) => drawMarkers(u, live.current)],
+        setCursor: [
+          (u) => {
+            const { idx, left, top } = u.cursor;
+            setHover(idx == null || left == null || left < 0 ? null : { i: idx, left: left + u.bbox.left / devicePixelRatio, top: (top ?? 0) + u.bbox.top / devicePixelRatio });
+          },
+        ],
         setSelect: [
           (u) => {
             const cb = live.current.onRange;
@@ -136,7 +163,24 @@ export default function RectChart(props: Props) {
     plot.current?.redraw(false, false);
   }, [props.markers]);
 
-  return <div className="rect-chart" ref={host} />;
+  const w = host.current?.clientWidth ?? 0;
+  const flip = hover && hover.left > w - 200;
+  return (
+    <div className="rect-chart" ref={host}>
+      {hover && props.xs[hover.i] != null && (
+        <div className="readout" style={{ left: hover.left, top: Math.max(8, hover.top - 24), transform: flip ? "translateX(calc(-100% - 14px))" : "translateX(14px)" }}>
+          <div className="readout-x">{props.xFormat(props.xs[hover.i])}</div>
+          {props.series.map((s) => (
+            <div key={s.label} className="readout-row">
+              <i style={{ background: s.color, opacity: s.dash ? 0.5 : 1 }} />
+              <span>{s.label}</span>
+              <b>{isFinite(s.values[hover.i]) ? props.yFormat(s.values[hover.i]) : "—"}</b>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function data(p: Props): uPlot.AlignedData {
@@ -156,45 +200,46 @@ function drawMarkers(u: uPlot, p: Props) {
   const { top, height } = u.bbox;
   const dpr = devicePixelRatio;
   ctx.save();
-  ctx.font = `${600} ${11 * dpr}px Inter, system-ui, sans-serif`;
+  ctx.font = `500 ${11 * dpr}px 'Geist Mono Variable', ui-monospace, monospace`;
   for (const m of p.markers) {
     const x = Math.round(u.valToPos(m.x, "x", true));
     if (x < u.bbox.left || x > u.bbox.left + u.bbox.width) continue;
     ctx.strokeStyle = m.color;
-    ctx.globalAlpha = m.active ? 0.9 : 0.55;
+    ctx.globalAlpha = m.active ? 0.8 : 0.4;
     ctx.lineWidth = dpr;
     ctx.setLineDash(m.active ? [] : [3 * dpr, 3 * dpr]);
     ctx.beginPath();
-    ctx.moveTo(x + 0.5, top);
+    ctx.moveTo(x + 0.5, top + 20 * dpr);
     ctx.lineTo(x + 0.5, top + height);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    // intersection dots
     const i = nearest(p.xs, m.x);
     p.series.forEach((s) => {
       const v = s.values[i];
       if (!isFinite(v) || s.dash) return;
       const y = u.valToPos(v, "y", true);
-      ctx.fillStyle = "#0e1116";
+      ctx.fillStyle = "#141415";
       ctx.strokeStyle = s.color;
-      ctx.lineWidth = 1.5 * dpr;
+      ctx.lineWidth = 2 * dpr;
       ctx.beginPath();
-      ctx.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
+      ctx.arc(x, y, 4 * dpr, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     });
-    // flag
+    // flag: marker colour tag with dark mono text
     const label = `M${m.id}`;
-    const w = ctx.measureText(label).width + 8 * dpr;
+    const w = ctx.measureText(label).width + 12 * dpr;
     ctx.fillStyle = m.color;
+    ctx.globalAlpha = m.active ? 1 : 0.7;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, top + 2 * dpr, w, 16 * dpr, 3 * dpr);
+    ctx.roundRect(x - w / 2, top, w, 18 * dpr, 4 * dpr);
     ctx.fill();
-    ctx.fillStyle = "#0e1116";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#141415";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, x, top + 10.5 * dpr);
+    ctx.fillText(label, x, top + 9.5 * dpr);
   }
   ctx.restore();
 }

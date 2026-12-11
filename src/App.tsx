@@ -23,10 +23,12 @@ export default function App() {
     const subs = [
       onFrame((frame) => {
         set({ frame });
-        // first data: park unplaced markers in the middle of the sweep
-        if (get().markers.some((m) => !m.freq)) {
-          const mid = frame.sweep.freq[Math.floor(frame.sweep.freq.length / 2)];
-          set((s) => ({ markers: s.markers.map((m) => (m.freq ? m : { ...m, freq: mid })) }));
+        // unplaced markers, or ones left outside a new sweep range, move to the middle of the sweep
+        const f = frame.sweep.freq;
+        const out = (x: number) => !x || x < f[0] || x > f[f.length - 1];
+        if (get().markers.some((m) => out(m.freq))) {
+          const mid = f[Math.floor(f.length / 2)];
+          set((s) => ({ markers: s.markers.map((m) => (out(m.freq) ? { ...m, freq: mid } : m)) }));
         }
       }),
       onStatus((status) => {
@@ -89,17 +91,18 @@ function StatusBar() {
       </span>
       {frame && (
         <>
-          <span>{frame.sweep.freq.length} pts · {fmtFreq(frame.sweep.freq[0])} – {fmtFreq(frame.sweep.freq[frame.sweep.freq.length - 1])}</span>
-          <span>{(frame.duration_ms / 1000).toFixed(2)} s/sweep{frame.averaged > 1 ? ` · avg ${frame.averaged}` : ""}</span>
+          <span className="mono">{frame.sweep.freq.length} pts · {fmtFreq(frame.sweep.freq[0])} – {fmtFreq(frame.sweep.freq[frame.sweep.freq.length - 1])}</span>
+          <span className="mono">#{frame.seq} · {(frame.duration_ms / 1000).toFixed(2)} s{frame.averaged > 1 ? ` · avg ${frame.averaged}` : ""}</span>
           <span className={frame.correction === "raw" ? "warn" : ""}>{label[frame.correction]}</span>
           {frame.warning && <span className="warn">{frame.warning}</span>}
         </>
       )}
       <span className="spacer" />
+      <span className="keys"><kbd>Space</kbd> run <kbd>S</kbd> single <kbd>M</kbd> marker</span>
       {status?.api_url && (
         <button type="button" className="api-link" title="Local HTTP API for scripts and AI agents. Click to copy."
           onClick={() => navigator.clipboard.writeText(status.api_url).then(() => toast("API URL copied", "info"))}>
-          <Icon name="bolt" size={13} /> Agent API {status.api_url.replace("http://", "")}
+          <Icon name="bolt" size={14} /> Agent API <span className="mono">{status.api_url.replace("http://", "")}</span>
         </button>
       )}
     </footer>

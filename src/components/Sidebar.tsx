@@ -55,14 +55,14 @@ export default function Sidebar() {
         <Segmented label="Frequency entry" value={mode} onChange={setMode}
           options={[{ value: "startstop", label: "Start / Stop" }, { value: "centerspan", label: "Center / Span" }]} />
         {c && (mode === "startstop" ? (
-          <div className="row2">
-            <Field label="Start"><FreqInput aria-label="Start frequency" value={c.start} onCommit={(v) => updateConfig({ start: v })} /></Field>
-            <Field label="Stop"><FreqInput aria-label="Stop frequency" value={c.stop} onCommit={(v) => updateConfig({ stop: v })} /></Field>
+          <div className="stack">
+            <Field label="Start" inline><FreqInput aria-label="Start frequency" value={c.start} onCommit={(v) => updateConfig({ start: v })} /></Field>
+            <Field label="Stop" inline><FreqInput aria-label="Stop frequency" value={c.stop} onCommit={(v) => updateConfig({ stop: v })} /></Field>
           </div>
         ) : (
-          <div className="row2">
-            <Field label="Center"><FreqInput aria-label="Center frequency" value={center} onCommit={(v) => updateConfig({ start: Math.round(v - span / 2), stop: Math.round(v + span / 2) })} /></Field>
-            <Field label="Span"><FreqInput aria-label="Span" value={span} onCommit={(v) => updateConfig({ start: Math.round(center - v / 2), stop: Math.round(center + v / 2) })} /></Field>
+          <div className="stack">
+            <Field label="Center" inline><FreqInput aria-label="Center frequency" value={center} onCommit={(v) => updateConfig({ start: Math.round(v - span / 2), stop: Math.round(v + span / 2) })} /></Field>
+            <Field label="Span" inline><FreqInput aria-label="Span" value={span} onCommit={(v) => updateConfig({ start: Math.round(center - v / 2), stop: Math.round(center + v / 2) })} /></Field>
           </div>
         ))}
         <div className="row2">
@@ -80,12 +80,12 @@ export default function Sidebar() {
         <div className="row-actions">
           <select className="select" value="" disabled={!c} aria-label="Band presets"
             onChange={(e) => { const p = PRESETS[+e.target.value]; if (p) updateConfig({ start: p[1], stop: p[2] }); }}>
-            <option value="" disabled>Presets…</option>
+            <option value="" disabled>Band presets</option>
             {PRESETS.map(([n, a, b], i) => <option key={n} value={i}>{n} · {fmtFreq(a)}–{fmtFreq(b)}</option>)}
           </select>
           <Button icon="back" variant="ghost" disabled={!history.length} onClick={previousRange} title="Back to the previous range">Back</Button>
         </div>
-        <p className="side-note">Drag across a chart to zoom the sweep into that range.</p>
+        <p className="side-note">Drag across a chart to zoom in</p>
       </section>
 
       <section className="side-section">
@@ -105,10 +105,9 @@ export default function Sidebar() {
           </Field>
         </div>
         <p className="side-note">
-          Narrower bandwidth lowers noise but sweeps slower.
-          {frame && <> Last sweep took {(frame.duration_ms / 1000).toFixed(2)} s.</>}
+          Narrower is quieter but slower{frame && <> · last sweep <span className="mono">{(frame.duration_ms / 1000).toFixed(2)} s</span></>}
         </p>
-        {!off && <Button variant="ghost" onClick={refreshSettings}>Re-read from device</Button>}
+        {!off && <button type="button" className="link" onClick={refreshSettings}>Refresh from device</button>}
       </section>
 
       <section className="side-section">
@@ -121,20 +120,43 @@ export default function Sidebar() {
           ]} />
         <p className="side-note">
           {status?.calibration
-            ? <>App cal <b>{status.calibration.name}</b>: {fmtFreq(status.calibration.start)} – {fmtFreq(status.calibration.stop)}, {status.calibration.points} pts{status.calibration.has_thru ? ", with thru" : ""}</>
-            : "No app calibration loaded."}
+            ? <><b>{status.calibration.name}</b> · {fmtFreq(status.calibration.start)} – {fmtFreq(status.calibration.stop)} · {status.calibration.points} pts{status.calibration.has_thru ? " · thru" : ""}</>
+            : "No app calibration loaded"}
         </p>
-        <Button icon="target" onClick={() => set({ dialog: "cal" })}>Calibrate…</Button>
-        <Field label="Port extension" hint={c && c.port_ext_ps ? `≈ ${(c.port_ext_ps * 0.2998).toFixed(1)} mm in air` : "one-way, ps"}>
+        <Button icon="target" onClick={() => set({ dialog: "cal" })}>Calibrate</Button>
+        <Field label="Port extension" hint={c && c.port_ext_ps ? `≈ ${(c.port_ext_ps * 0.2998).toFixed(1)} mm in air` : "ps, one way"}>
           <NumberInput aria-label="Port extension in picoseconds" value={c?.port_ext_ps ?? 0} onCommit={(v) => updateConfig({ port_ext_ps: v })} />
         </Field>
       </section>
 
       <section className="side-section">
         <h3>Layout</h3>
-        <Segmented<Layout> label="Chart layout" value={layout} options={LAYOUTS} onChange={(l) => set({ layout: l })} />
+        <div className="layouts" role="radiogroup" aria-label="Chart layout">
+          {LAYOUTS.map((l) => (
+            <button key={l.value} type="button" role="radio" aria-checked={layout === l.value} title={l.title} aria-label={l.title}
+              className={layout === l.value ? "on" : ""} onClick={() => set({ layout: l.value })}>
+              <LayoutGlyph layout={l.value} />
+            </button>
+          ))}
+        </div>
       </section>
     </aside>
+  );
+}
+
+/** Tiny picture of each grid layout. */
+function LayoutGlyph({ layout }: { layout: Layout }) {
+  const cells: Record<Layout, [number, number, number, number][]> = {
+    "1": [[0, 0, 20, 14]],
+    "2h": [[0, 0, 9, 14], [11, 0, 9, 14]],
+    "2v": [[0, 0, 20, 6], [0, 8, 20, 6]],
+    "3": [[0, 0, 11, 14], [13, 0, 7, 6], [13, 8, 7, 6]],
+    "4": [[0, 0, 9, 6], [11, 0, 9, 6], [0, 8, 9, 6], [11, 8, 9, 6]],
+  };
+  return (
+    <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true">
+      {cells[layout].map(([x, y, w, h], i) => <rect key={i} x={x + 0.5} y={y + 0.5} width={w - 1} height={h - 1} rx="1.5" fill="none" stroke="currentColor" />)}
+    </svg>
   );
 }
 

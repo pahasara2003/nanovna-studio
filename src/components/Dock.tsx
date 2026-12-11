@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Analysis } from "../api";
 import { addMarker, moveMarker, removeMarker, searchMarker, sendCommand, type Search } from "../actions";
-import { eng, fmtFreq, fmtZ, nearestIndex, parseFreq, readout } from "../rf";
+import { eng, fmtFreq, fmtPanel, fmtZ, nearestIndex, parseFreq, readout } from "../rf";
 import { MARKER_COLORS, set, toast, useStore } from "../store";
-import { Button, CommitInput, Icon } from "./ui";
+import { Button, CommitInput, Icon, Menu } from "./ui";
 
 export default function Dock() {
   const tab = useStore((s) => s.dockTab);
@@ -32,7 +32,8 @@ export default function Dock() {
   );
 }
 
-const SEARCHES: [Search, string][] = [["min-swr", "Best match (min SWR)"], ["min-s11", "Min S11"], ["max-s21", "Max S21"], ["min-s21", "Min S21 (notch)"]];
+const SEARCHES: [Search, string][] = [["min-swr", "Best match (lowest SWR)"], ["min-s11", "Lowest S11"], ["max-s21", "Highest S21"], ["min-s21", "Deepest S21 notch"]];
+const minus = (t: string) => t.replace(/^-/, "−");
 
 function Markers() {
   const markers = useStore((s) => s.markers);
@@ -45,8 +46,8 @@ function Markers() {
       <table className="table">
         <thead>
           <tr>
-            <th>Marker</th><th>Frequency</th><th>S11</th><th>SWR</th><th>Impedance</th><th>|Z|</th>
-            <th>Series L / C</th><th>Q</th><th>S21</th><th>S21 phase</th><th></th>
+            <th>Marker</th><th>Frequency</th><th className="num">S11</th><th className="num">SWR</th><th className="num">Impedance</th><th className="num">|Z|</th>
+            <th className="num">Series L or C</th><th className="num">Q</th><th className="num">S21</th><th className="num">S21 phase</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -57,24 +58,20 @@ function Markers() {
               <tr key={m.id} className={m.id === active ? "on" : ""} onClick={() => set({ activeMarker: m.id })}>
                 <td><span className="mk" style={{ background: MARKER_COLORS[(m.id - 1) % 8] }}>M{m.id}</span></td>
                 <td className="freq-cell">
-                  <CommitInput aria-label={`Marker ${m.id} frequency`} value={m.freq} format={(v) => (v ? fmtFreq(v) : "")}
-                    parse={parseFreq} onCommit={(v) => moveMarker(m.id, v)} placeholder="click a chart" />
+                  <CommitInput className="input input-mono" aria-label={`Marker ${m.id} frequency`} value={m.freq} format={(v) => (v ? fmtPanel(v) : "")}
+                    parse={parseFreq} onCommit={(v) => moveMarker(m.id, v)} placeholder="Click a chart" />
                 </td>
-                <td>{r ? `${r.s11db.toFixed(2)} dB` : "—"}</td>
-                <td>{r ? (r.swr > 99 ? "> 99" : r.swr.toFixed(3)) : "—"}</td>
-                <td>{r ? fmtZ(r.z) : "—"}</td>
-                <td>{r ? eng(r.zmag, "Ω") : "—"}</td>
-                <td>{r ? r.lc : "—"}</td>
-                <td>{r ? r.q.toFixed(2) : "—"}</td>
-                <td>{r ? `${r.s21db.toFixed(2)} dB` : "—"}</td>
-                <td>{r ? `${r.s21deg.toFixed(1)}°` : "—"}</td>
+                <td className="num">{r ? `${minus(r.s11db.toFixed(2))} dB` : "—"}</td>
+                <td className="num">{r ? (r.swr >= 25 ? "≥ 25" : r.swr.toFixed(3)) : "—"}</td>
+                <td className="num">{r ? fmtZ(r.z) : "—"}</td>
+                <td className="num">{r ? eng(r.zmag, "Ω") : "—"}</td>
+                <td className="num">{r ? r.lc : "—"}</td>
+                <td className="num">{r ? r.q.toFixed(2) : "—"}</td>
+                <td className="num">{r ? `${minus(r.s21db.toFixed(2))} dB` : "—"}</td>
+                <td className="num">{r ? `${minus(r.s21deg.toFixed(1))}°` : "—"}</td>
                 <td className="row-tools">
-                  <select className="select select-quiet" value="" aria-label={`Search with marker ${m.id}`} disabled={!sweep}
-                    onChange={(e) => searchMarker(m.id, e.target.value as Search)}>
-                    <option value="" disabled>Search…</option>
-                    {SEARCHES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                  </select>
-                  <Button icon="close" variant="ghost" aria-label={`Remove marker ${m.id}`} onClick={(e) => { e.stopPropagation(); removeMarker(m.id); }} />
+                  <Menu label="Find" icon="search" items={SEARCHES.map(([k, l]) => ({ label: l, disabled: !sweep, onClick: () => searchMarker(m.id, k) }))} />
+                  <Button icon="close" variant="ghost" title="Remove marker" aria-label={`Remove marker ${m.id}`} onClick={(e) => { e.stopPropagation(); removeMarker(m.id); }} />
                 </td>
               </tr>
             );
@@ -83,7 +80,7 @@ function Markers() {
       </table>
       <div className="markers-foot">
         <Button icon="plus" variant="ghost" onClick={() => addMarker()} disabled={markers.length >= 8}>Add marker</Button>
-        <span className="muted">Click a chart to move the selected marker, drag a marker line to slide it.</span>
+        <span className="muted">Click a chart to move the selected marker, drag a marker line to slide it</span>
       </div>
     </div>
   );
@@ -108,11 +105,11 @@ function AnalysisView() {
     list.length ? list.map((x) => <div key={x.start_hz}>{f3(x.start_hz)} – {f3(x.stop_hz)} <span className="muted">({f3(x.width_hz)})</span></div>) : <span className="muted">none</span>;
   return (
     <div className="analysis">
-      <div className="card">
-        <h4>Best match (S11)</h4>
-        <div className="big">{f3(b.freq_hz)}</div>
+      <div className="card card-lead">
+        <h4>Best match</h4>
+        <div className="big">{fmtPanel(b.freq_hz)}</div>
         <dl>
-          <dt>SWR</dt><dd>{b.swr > 99 ? "> 99" : b.swr.toFixed(3)}</dd>
+          <dt>SWR</dt><dd>{b.swr >= 25 ? "≥ 25" : `${b.swr.toFixed(3)}:1`}</dd>
           <dt>Return loss</dt><dd>{(-b.s11_db).toFixed(2)} dB</dd>
           <dt>Impedance</dt><dd>{fmtZ([b.r_ohm, b.x_ohm])}</dd>
         </dl>
@@ -125,7 +122,7 @@ function AnalysisView() {
         </dl>
       </div>
       <div className="card">
-        <h4>Resonances (X = 0)</h4>
+        <h4>Resonances <span className="muted">where X = 0</span></h4>
         {a.s11.resonances.length ? (
           <ul className="res">
             {a.s11.resonances.slice(0, 8).map((r) => (
@@ -135,10 +132,10 @@ function AnalysisView() {
         ) : <span className="muted">none in range</span>}
       </div>
       <div className="card">
-        <h4>Transmission (S21)</h4>
+        <h4>Transmission S21</h4>
         <dl>
-          <dt>Max</dt><dd>{a.s21.max.s21_db.toFixed(2)} dB at {f3(a.s21.max.freq_hz)}</dd>
-          <dt>Min</dt><dd>{a.s21.min.s21_db.toFixed(2)} dB at {f3(a.s21.min.freq_hz)}</dd>
+          <dt>Highest</dt><dd>{minus(a.s21.max.s21_db.toFixed(2))} dB at {f3(a.s21.max.freq_hz)}</dd>
+          <dt>Lowest</dt><dd>{minus(a.s21.min.s21_db.toFixed(2))} dB at {f3(a.s21.min.freq_hz)}</dd>
           <dt>−3 dB band</dt><dd>{a.s21.passband_3db ? `${f3(a.s21.passband_3db.start_hz)} – ${f3(a.s21.passband_3db.stop_hz)}` : <span className="muted">no passband</span>}</dd>
           {a.s21.q != null && <><dt>Center / Q</dt><dd>{f3(a.s21.center_hz!)} · Q {a.s21.q.toFixed(1)}</dd></>}
         </dl>
@@ -172,7 +169,7 @@ function Console() {
   return (
     <div className="console">
       <div className="console-log">
-        {log.length === 0 && <div className="muted">Firmware shell. Commands go straight to the NanoVNA; try <code>help</code>.</div>}
+        {log.length === 0 && <div className="muted">Commands go straight to the NanoVNA firmware shell. Try <code>help</code></div>}
         {log.map((l, i) => (
           <div key={i} className={l.error ? "err" : ""}>
             <div className="cmd">ch&gt; {l.cmd}</div>
@@ -183,7 +180,7 @@ function Console() {
       </div>
       <div className="console-input">
         <Icon name="terminal" />
-        <input className="input" value={line} disabled={!connected} placeholder={connected ? "Type a command, Enter to send" : "Connect first"}
+        <input className="input" value={line} disabled={!connected} placeholder={connected ? "Firmware command" : "Connect to use the console"}
           aria-label="Firmware command" spellCheck={false}
           onChange={(e) => setLine(e.target.value)}
           onKeyDown={(e) => {
