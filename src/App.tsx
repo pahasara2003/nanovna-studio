@@ -1,0 +1,120 @@
+import { useEffect } from "react";
+import { api, errText, onDeviceError, onFrame, onStatus } from "./api";
+import { addMarker, refreshPorts, refreshSettings, setRunning, single } from "./actions";
+import { fmtFreq } from "./rf";
+import { get, set, toast, useStore } from "./store";
+import CalDialog from "./components/CalDialog";
+import CaptureDialog from "./components/CaptureDialog";
+import ChartPanel from "./components/ChartPanel";
+import Dock from "./components/Dock";
+import Sidebar from "./components/Sidebar";
+import TopBar from "./components/TopBar";
+import { Icon } from "./components/ui";
+
+const COUNT = { "1": 1, "2h": 2, "2v": 2, "3": 3, "4": 4 } as const;
+
+export default function App() {
+  const layout = useStore((s) => s.layout);
+  const dialog = useStore((s) => s.dialog);
+
+  useEffect(() => {
+    api.status().then((status) => set({ status })).catch((e) => toast(errText(e)));
+    refreshPorts();
+    const subs = [
+      onFrame((frame) => {
+        set({ frame });
+        // first data: park unplaced markers in the middle of the sweep
+        if (get().markers.some((m) => !m.freq)) {
+          const mid = frame.sweep.freq[Math.floor(frame.sweep.freq.length / 2)];
+          set((s) => ({ markers: s.markers.map((m) => (m.freq ? m : { ...m, freq: mid })) }));
+        }
+      }),
+      onStatus((status) => {
+        const was = get().status?.connected;
+        set({ status });
+        if (was && !status.connected) {
+          toast("NanoVNA disconnected");
+          refreshPorts();
+        }
+      }),
+      onDeviceError((m) => toast(m)),
+    ];
+    const battery = setInterval(() => get().status?.connected && !get().busy && refreshSettings(), 60_000);
+    const keys = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input, select, textarea") || get().dialog || e.ctrlKey || e.metaKey || e.altKey) return;
+      const st = get().status;
+      if (e.code === "Space" && st?.connected) { e.preventDefault(); setRunning(!st.running); }
+      if (e.key === "s" && st?.connected && !st.running) single();
+      if (e.key === "m") addMarker();
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      subs.forEach((p) => p.then((un) => un()));
+      clearInterval(battery);
+      window.removeEventListener("keydown", keys);
+    };
+  }, []);
+
+  return (
+    <div className="app">
+      <TopBar />
+      <div className="main">
+        <Sidebar />
+        <div className="work">
+          <div className={`grid grid-${layout}`}>
+            {Array.from({ length: COUNT[layout] }, (_, i) => <ChartPanel key={i} index={i} />)}
+          </div>
+          <Dock />
+        </div>
+      </div>
+      <StatusBar />
+      {dialog === "cal" && <CalDialog />}
+      {dialog === "capture" && <CaptureDialog />}
+      <Toasts />
+    </div>
+  );
+}
+
+function StatusBar() {
+  const status = useStore((s) => s.status);
+  const frame = useStore((s) => s.frame);
+  const busy = useStore((s) => s.busy);
+  const label = { app: "App cal", device: "Device cal", raw: "Uncorrected" } as const;
+  return (
+    <footer className="statusbar">
+      <span>
+        <i className={`dot ${status?.running ? "dot-run" : status?.connected ? "dot-on" : ""}`} />
+        {busy ?? (status?.running ? "Sweeping" : status?.connected ? "Paused" : "Not connected")}
+      </span>
+      {frame && (
+        <>
+          <span>{frame.sweep.freq.length} pts · {fmtFreq(frame.sweep.freq[0])} – {fmtFreq(frame.sweep.freq[frame.sweep.freq.length - 1])}</span>
+          <span>{(frame.duration_ms / 1000).toFixed(2)} s/sweep{frame.averaged > 1 ? ` · avg ${frame.averaged}` : ""}</span>
+          <span className={frame.correction === "raw" ? "warn" : ""}>{label[frame.correction]}</span>
+          {frame.warning && <span className="warn">{frame.warning}</span>}
+        </>
+      )}
+      <span className="spacer" />
+      {status?.api_url && (
+        <button type="button" className="api-link" title="Local HTTP API for scripts and AI agents. Click to copy."
+          onClick={() => navigator.clipboard.writeText(status.api_url).then(() => toast("API URL copied", "info"))}>
+          <Icon name="bolt" size={13} /> Agent API {status.api_url.replace("http://", "")}
+        </button>
+      )}
+    </footer>
+  );
+}
+
+function Toasts() {
+  const toasts = useStore((s) => s.toasts);
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast toast-${t.kind}`} onClick={() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) }))}>
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}
